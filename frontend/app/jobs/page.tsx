@@ -65,6 +65,7 @@ const POSTED: { days: number | null; label: string }[] = [
 ];
 
 const SLOW_MS = 4_000;
+const MATCH_RETRY_MS = 20_000;
 
 function searchBody(q: string, f: Filters, appliedIds: string[], resumeText: string | null) {
   return {
@@ -94,6 +95,7 @@ export default function JobsPage() {
   const searchId = useRef(0); // goes up with every new search, so a late "load more" can be ignored
   const [loading, setLoading] = useState(true);
   const [slow, setSlow] = useState(false); // loading for a while: the free server is probably waking up
+  const [matchPending, setMatchPending] = useState(false); // jobs are shown, match scores follow
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Job | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -136,24 +138,41 @@ export default function JobsPage() {
   useEffect(() => {
     let cancelled = false;
     const control = new AbortController();
+    let again: ReturnType<typeof setTimeout> | undefined;
     searchId.current += 1;
     const resumeText = getResumeText();
-    searchJobs(searchBody(query, filters, appliedIds, resumeText), control.signal)
-      .then(({ jobs: list, total, also_searched = [] }) => {
+    const search = (first: boolean) => searchJobs(searchBody(query, filters, appliedIds, resumeText), control.signal)
+      .then(({ jobs: list, total, also_searched = [], match_pending = false }) => {
         if (cancelled) return;
+        if (match_pending) again = setTimeout(() => search(false), MATCH_RETRY_MS);
+        if (!first) {
+          if (match_pending) return; // still the same jobs without scores
+          searchId.current += 1; // the order changes, so ignore a "load more" that is on its way
+        }
+        setMatchPending(match_pending);
         setTotal(total);
         setAlsoSearched(also_searched);
         setMoreError(false);
         setHasResume(!!resumeText);
         setError(null);
         setJobs(list);
-        if (list.length) pick(list[0]);
+        if (!first) {
+          // Scores arrived. Keep the job that is being read, and add its score if we have it.
+          const scores = new Map(list.map((j) => [j.id, j.match]));
+          setSelected((cur) => cur && { ...cur, match: scores.get(cur.id) });
+        } else if (list.length) pick(list[0]);
         else setSelected(null);
       })
-      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : "Could not load jobs"))
+      .catch((e) => {
+        if (cancelled) return;
+        if (first) setError(e instanceof Error ? e.message : "Could not load jobs");
+        else setMatchPending(false); // keep the jobs that are on screen
+      })
       .finally(() => !cancelled && setLoading(false));
+    search(true);
     return () => {
       cancelled = true;
+      clearTimeout(again);
       control.abort();
     };
   }, [query, filters, appliedIds]);
@@ -437,8 +456,8 @@ export default function JobsPage() {
                 <>
                   <strong className="text-[15px] text-ink">{total.toLocaleString()} {total === 1 ? "job" : "jobs"}</strong>
                   {query
-                    ? hasResume ? " · closest to your search first, then best match" : " · closest to your search first"
-                    : hasResume ? " · best match first" : " · newest first"}
+                    ? hasResume && !matchPending ? " · closest to your search first, then best match" : " · closest to your search first"
+                    : hasResume && !matchPending ? " · best match first" : " · newest first"}
                   {alsoSearched.length > 0 && (
                     <span className="block">
                       Also searching for <strong className="text-ink">{alsoSearched.join(", ")}</strong>
@@ -462,6 +481,11 @@ export default function JobsPage() {
                     <p className="mt-1">It sleeps when nobody is searching. This can take a minute or two, and your jobs will appear here by themselves.</p>
                   </div>
                 </div>
+              )}
+              {!loading && !error && matchPending && (
+                <p className="rounded-2xl bg-lav px-5 py-3.5 text-[13px] font-bold text-violet-dark">
+                  Your match scores are on the way. They can take a few minutes after the server wakes up, and will appear here by themselves.
+                </p>
               )}
             </div>
             {error && !loading && (

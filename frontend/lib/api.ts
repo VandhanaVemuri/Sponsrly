@@ -89,8 +89,9 @@ async function handle<T>(r: Response): Promise<T> {
   return r.json() as Promise<T>;
 }
 
-/** also_searched: full names behind short forms, e.g. "SDE" -> ["software engineer"] */
-type JobPage = { jobs: Job[]; total: number; also_searched?: string[] };
+/** match_pending: the server just started and can't compare with the resume yet; ask again in a while.
+ *  also_searched: full names behind short forms, e.g. "SDE" -> ["software engineer"] */
+type JobPage = { jobs: Job[]; total: number; also_searched?: string[]; match_pending?: boolean };
 
 export async function searchJobs(body: {
   q?: string;

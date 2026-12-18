@@ -37,7 +37,8 @@ def test_analyze_rejects_images():
     assert r.status_code == 415
 
 
-def test_search_hides_blocked_and_scores(resume_text):
+def test_search_hides_blocked_and_scores(resume_text, monkeypatch):
+    monkeypatch.setattr("app.main.MATCH_WAIT", 120)  # the local job file can be large
     r = client.post("/jobs/search", json={"resume_text": resume_text})
     jobs = r.json()["jobs"]
     assert jobs and all(j["sponsorship_status"] != "blocked" for j in jobs)

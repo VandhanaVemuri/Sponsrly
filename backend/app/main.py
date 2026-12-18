@@ -26,7 +26,9 @@ settings = get_settings()
 
 # One search at a time. Each needs the whole processor anyway, and many at once ran a small server out of memory.
 _searching = threading.Lock()
-_reading = threading.Lock()  # reading all job posts to compare them with a resume
+_reading = threading.Lock()  # held while reading all job posts to compare them with a resume
+_posts_read = threading.Event()  # set when that is done
+MATCH_WAIT = 2  # seconds a search waits for it before answering without match scores
 
 
 def _warm_up() -> None:
@@ -48,10 +50,18 @@ def _read_all(jobs: list[dict], read: Callable) -> None:
 
 
 def _read_for_matching() -> None:
-    """Takes a minute or two on a small server right after it starts, and no time later: the results are kept.
-    Done apart from the search itself, so other students can search meanwhile."""
+    """Takes a few minutes on a small server right after it starts. Later there is nothing left to do:
+    the results are kept, and the few jobs added since are read during the search."""
     with _reading:
-        _read_all(get_store().find_jobs(sponsor_only=False, hide_blocked=False)[0], job_profile)
+        if not _posts_read.is_set():
+            _read_all(get_store().find_jobs(sponsor_only=False, hide_blocked=False)[0], job_profile)
+            _posts_read.set()
+
+
+def _can_match() -> bool:
+    if not _posts_read.is_set() and not _reading.locked():  # the startup run failed or hasn't come this far
+        threading.Thread(target=_read_for_matching, daemon=True).start()
+    return _posts_read.wait(MATCH_WAIT)
 
 
 @asynccontextmanager
@@ -142,15 +152,17 @@ def _attach_sponsors(jobs: list[dict]) -> list[dict]:
 
 @app.post("/jobs/search")
 def search_jobs(body: JobSearch):
-    if body.resume_text:
-        _read_for_matching()
+    match_pending = bool(body.resume_text) and not _can_match()
+    if match_pending:
+        body.resume_text = None  # show the jobs now; the page asks again for the scores
     with _searching:
         page, total, understood = _search(body)
     _attach_sponsors(page)
     for j in page:
         j["visa_accepts"] = sorted(visa_info(j.get("description") or "").accepts)
         j.pop("description", None)  # keep list responses small
-    return {"jobs": page, "count": len(page), "total": total, "also_searched": understood}
+    return {"jobs": page, "count": len(page), "total": total, "also_searched": understood,
+            "match_pending": match_pending}
 
 
 def _search(body: JobSearch) -> tuple[list[dict], int, list[str]]:
