@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -73,6 +74,18 @@ def _search(jobs: Iterable[dict], q: str, sponsor_only: bool, hide_blocked: bool
     found.sort(key=_posted, reverse=True)
     found.sort(key=lambda j: j.get("search_rank", 0))
     return found
+
+
+# Python keeps a text in 1 byte per letter only if every letter is a plain Latin one. A single curly quote
+# or bullet doubles it, which is 60 MB over all descriptions. Students still see the original: get_job
+# reads it from the database.
+_PLAIN = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-",
+                        "\u2022": "\u00b7", "\u2026": "...", "\u200b": "", "\ufeff": ""})
+
+
+def compact(text: str) -> str:
+    """The same text with only plain Latin letters, for searching and matching."""
+    return re.sub(r"[^\x00-\xff]", " ", text.translate(_PLAIN))
 
 
 INDEX_FIELDS = ("source", "company", "active", "content_hash")
@@ -183,6 +196,9 @@ class SupabaseStore:
             r = self.client.get(f"{self.base}/jobs", params={**params, **after, "order": "id", "limit": str(self.PAGE)})
             r.raise_for_status()
             page = r.json()
+            for row in page:
+                if row.get("description"):
+                    row["description"] = compact(row["description"])
             rows.extend(page)
             if len(page) < self.PAGE:
                 return rows

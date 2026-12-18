@@ -18,9 +18,9 @@ from datetime import date
 from functools import lru_cache
 
 import numpy as np
-from sklearn.feature_extraction.text import CountVectorizer
 
 from .skills import extract_skills
+from .words import words_and_pairs
 
 WEIGHTS = {"keywords": 0.50, "similarity": 0.35, "requirements": 0.15}
 
@@ -150,10 +150,6 @@ def alternative_groups(text: str) -> list[set[str]]:
 
 # ---------- scoring ----------
 
-# Term frequencies only, no IDF: with only two documents, IDF down-weights exactly the words they share.
-_analyze = CountVectorizer(stop_words="english", ngram_range=(1, 2)).build_analyzer()
-
-
 @dataclass(frozen=True)
 class TextVector:
     """Unit-length word/bigram vector: sorted term hashes and their weights. Compact enough to cache thousands."""
@@ -162,12 +158,13 @@ class TextVector:
 
 
 def vectorize(text: str) -> TextVector:
-    counts = Counter(hash(t) for t in _analyze(text))
-    ids = np.array(sorted(counts), dtype=np.int64)
+    # Term frequencies only, no IDF: with only two documents, IDF down-weights exactly the words they share.
+    counts = Counter(hash(t) & 0xFFFFFFFF for t in words_and_pairs(text))
+    ids = np.array(sorted(counts), dtype=np.uint32)
     weights = 1.0 + np.log(np.array([counts[i] for i in ids.tolist()], dtype=np.float64))
     if len(ids):
         weights /= np.linalg.norm(weights)
-    return TextVector(ids, weights)
+    return TextVector(ids, weights.astype(np.float32))
 
 
 def vector_similarity(a: TextVector, b: TextVector) -> float:

@@ -78,3 +78,13 @@ def test_alternatives_not_counted_missing():
     assert "TensorFlow" not in names and "AWS" not in names and "PyTorch" in names
     m2 = match("Python only", jd, {})
     assert {"PyTorch", "TensorFlow"} <= {s.skill for s in m2.skills if s.status == "missing"}
+
+
+def test_compact_text_keeps_its_meaning():
+    from app.store import compact
+    assert compact("We don\u2019t sponsor \u2014 sorry \U0001f600\n\u2022 C++") == "We don't sponsor - sorry  \n\u00b7 C++"
+
+
+def test_words_and_pairs():
+    from app.core.words import words_and_pairs
+    assert words_and_pairs("The Python and SQL a b developer") == ["python", "sql", "developer", "python sql", "sql developer"]
