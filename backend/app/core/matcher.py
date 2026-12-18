@@ -12,14 +12,13 @@ score = 0.50 * keyword coverage + 0.35 * text similarity + 0.15 * requirements
 from __future__ import annotations
 
 import re
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
 
 import numpy as np
 
-from .skills import extract_skills
+from .skills import aliases_in, extract_skills
 from .words import words_and_pairs
 
 WEIGHTS = {"keywords": 0.50, "similarity": 0.35, "requirements": 0.15}
@@ -136,13 +135,14 @@ def experience_years(experience_text: str, today: date | None = None) -> float:
     return round(total / 12, 1)
 
 
-def alternative_groups(text: str) -> list[set[str]]:
+def alternative_groups(text: str, among: list[tuple[str, str]] | None = None) -> list[set[str]]:
     """Skills written as alternatives on one line ("PyTorch or TensorFlow", "AWS/GCP/Azure")."""
     groups = []
+    among = aliases_in(text) if among is None else among
     for line in text.splitlines():
         if not re.search(r"\bor\b|/|\beither\b", line, re.I):
             continue
-        found = set(extract_skills(line))
+        found = set(extract_skills(line, among))
         if len(found) >= 2:
             groups.append(found)
     return groups
@@ -159,9 +159,9 @@ class TextVector:
 
 def vectorize(text: str) -> TextVector:
     # Term frequencies only, no IDF: with only two documents, IDF down-weights exactly the words they share.
-    counts = Counter(hash(t) & 0xFFFFFFFF for t in words_and_pairs(text))
-    ids = np.array(sorted(counts), dtype=np.uint32)
-    weights = 1.0 + np.log(np.array([counts[i] for i in ids.tolist()], dtype=np.float64))
+    hashes = np.fromiter(map(hash, words_and_pairs(text)), dtype=np.int64).astype(np.uint32)
+    ids, counts = np.unique(hashes, return_counts=True)
+    weights = 1.0 + np.log(counts)
     if len(ids):
         weights /= np.linalg.norm(weights)
     return TextVector(ids, weights.astype(np.float32))
@@ -196,11 +196,12 @@ class JobProfile:
 def job_profile(jd: str) -> JobProfile:
     """Slow part of matching. It doesn't depend on the resume, so each job is only read once."""
     req_text, pref_text = split_required_preferred(jd)
-    required = extract_skills(req_text)
+    among = aliases_in(jd)  # looked up once for the whole post, then used for its parts
+    required = extract_skills(req_text, among)
     return JobProfile(
         required=tuple(required),
-        preferred=tuple(s for s in extract_skills(pref_text) if s not in required),
-        alternatives=tuple(frozenset(g) for g in alternative_groups(jd)),
+        preferred=tuple(s for s in extract_skills(pref_text, among) if s not in required),
+        alternatives=tuple(frozenset(g) for g in alternative_groups(jd, among)),
         years=required_years(jd),
         degree=degree_level(req_text),
         vector=vectorize(jd),

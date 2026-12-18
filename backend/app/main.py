@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -25,6 +26,7 @@ settings = get_settings()
 
 # One search at a time. Each needs the whole processor anyway, and many at once ran a small server out of memory.
 _searching = threading.Lock()
+_reading = threading.Lock()  # reading all job posts to compare them with a resume
 
 
 def _warm_up() -> None:
@@ -32,13 +34,24 @@ def _warm_up() -> None:
     try:
         jobs, _ = get_store().find_jobs(sponsor_only=False, hide_blocked=False)
         get_store().sponsors(sorted({j["company_key"] for j in jobs if j.get("company_key")}))
-        for prepare in (visa_info, job_profile):  # job_profile is slow and only needed with a resume, so it's last
-            for j in jobs:
-                while _searching.locked():  # students first
-                    time.sleep(0.05)
-                prepare(j.get("description") or "")
+        _read_all(jobs, visa_info)
+        _read_for_matching()
     except Exception:  # searches still work, the first one is just slower
         logging.getLogger("uvicorn.error").exception("Could not prepare jobs at startup")
+
+
+def _read_all(jobs: list[dict], read: Callable) -> None:
+    for j in jobs:
+        while _searching.locked():  # students first
+            time.sleep(0.05)
+        read(j.get("description") or "")
+
+
+def _read_for_matching() -> None:
+    """Takes a minute or two on a small server right after it starts, and no time later: the results are kept.
+    Done apart from the search itself, so other students can search meanwhile."""
+    with _reading:
+        _read_all(get_store().find_jobs(sponsor_only=False, hide_blocked=False)[0], job_profile)
 
 
 @asynccontextmanager
@@ -129,6 +142,8 @@ def _attach_sponsors(jobs: list[dict]) -> list[dict]:
 
 @app.post("/jobs/search")
 def search_jobs(body: JobSearch):
+    if body.resume_text:
+        _read_for_matching()
     with _searching:
         page, total, understood = _search(body)
     _attach_sponsors(page)

@@ -78,36 +78,49 @@ SKILLS: dict[str, list[str]] = {
 _AMBIGUOUS = {"js", "ts", "node", "rest", "ml", "torch", "s3", "lambda", "rag", "gpt", "claude"}
 
 
-def _pattern(alias: str) -> re.Pattern[str]:
-    # Word-ish boundaries that also work for c++, ci/cd, node.js
-    escaped = re.escape(alias)
-    return re.compile(rf"(?<![a-z0-9]){escaped}(?![a-z0-9])", re.IGNORECASE)
+_ALIASES = [(alias, skill) for skill, aliases in SKILLS.items() for alias in aliases]
+_WORD = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
 
 
-_COMPILED: dict[str, list[tuple[str, re.Pattern[str]]]] = {
-    skill: [(a, _pattern(a)) for a in aliases] for skill, aliases in SKILLS.items()
-}
+def _count(alias: str, text: str, lower: str) -> int:
+    """How often the alias stands on its own. Plain text search: this runs on thousands of job posts."""
+    n, size = 0, len(alias)
+    tech_only = alias in _AMBIGUOUS and alias not in {"ml", "s3", "js", "ts"}
+    i = lower.find(alias)
+    while i >= 0:
+        end = i + size
+        if (i and lower[i - 1] in _WORD) or (end < len(lower) and lower[end] in _WORD):
+            i = lower.find(alias, i + 1)
+            continue
+        # "rest" and "node" are common English words; require them to be
+        # written the way tech writing usually writes them.
+        if not tech_only or text[i:end] != lower[i:end]:
+            n += 1
+        i = lower.find(alias, end)
+    return n
 
 
-def extract_skills(text: str) -> dict[str, int]:
+def _lower(text: str) -> str:
+    """Lowercase, one letter for one letter, so positions match the original text."""
+    low = text.lower()
+    return low if len(low) == len(text) else "".join(c if len(c.lower()) != 1 else c.lower() for c in text)
+
+
+def aliases_in(text: str) -> list[tuple[str, str]]:
+    """Skill names that appear somewhere in the text. Pass them on when looking at its lines one by one."""
+    lower = _lower(text)
+    return [(a, s) for a, s in _ALIASES if a in lower]
+
+
+def extract_skills(text: str, among: list[tuple[str, str]] | None = None) -> dict[str, int]:
     """Return {canonical_skill: mention_count} found in text."""
     found: dict[str, int] = {}
     if not text:
         return found
-    lower = text.lower()
-    for skill, pats in _COMPILED.items():
-        count = 0
-        for alias, pat in pats:
-            if alias not in lower:  # plain substring check first: far cheaper than the regex
-                continue
-            hits = pat.findall(text)
-            if not hits:
-                continue
-            if alias in _AMBIGUOUS:
-                # "rest" and "node" are common English words; require them to be
-                # written the way tech writing usually writes them.
-                hits = [h for h in hits if h != h.lower() or alias in {"ml", "s3", "js", "ts"}]
-            count += len(hits)
-        if count:
-            found[skill] = count
+    lower = _lower(text)
+    for alias, skill in _ALIASES if among is None else among:
+        if alias in lower:
+            n = _count(alias, text, lower)
+            if n:
+                found[skill] = found.get(skill, 0) + n
     return found
