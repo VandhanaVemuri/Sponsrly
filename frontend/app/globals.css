@@ -1,0 +1,316 @@
+@import "tailwindcss";
+
+@theme {
+  --color-card: #13111b;
+  --color-ink: #f7f5ff;
+  --color-muted: #a9a3bd;
+  --color-soft: #cdc6e4;
+  --color-bg: #09080e;
+  --color-lav: #272044;
+  --color-lav-2: #1d1a29;
+  --color-line: rgba(255, 255, 255, .12);
+  --color-violet: #6a4bef;
+  --color-violet-dark: #cfc3ff; /* text on lavender */
+  --color-link: #b5a4ff;
+  --color-ring: #7663c9;
+  --color-bar: #5d4f9c;
+  --color-toast: #40365f;
+  --color-danger: #ff9dbf;
+  --color-pink: #ff7aa8;
+  --color-pink-soft: #47213a;
+  --color-pink-ink: #ffb0cc;
+  --color-mint: #3cc9a0;
+  --color-mint-soft: #163f35;
+  --color-mint-ink: #86e6c8;
+  --color-sun-soft: #44361b;
+  --color-sun-ink: #ffd482;
+  --color-sky-soft: #1f3256;
+  --color-sky-ink: #aacbff;
+  /* Clean and modern, close to Webflow's own font: Inter Tight for headings, Inter for text. */
+  --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+}
+
+/* The page background is dark. Inside the app, the cards on it are bright: same names, brighter colors,
+   so pages keep using the names (bg-card, not bg-white). The login card stays dark. */
+:is(.app-card, .glow-card, .bright):not(.land *), .sheet {
+  color-scheme: light;
+  --color-card: #ffffff;
+  --color-ink: #0f0d17;
+  --color-muted: #565b69;
+  --color-soft: #3f4350;
+  --color-bg: #f9fafc;
+  --color-lav: #efeaff;
+  --color-lav-2: #f5f6fa;
+  --color-line: #e4e6ec;
+  --color-violet-dark: #4b2fd1;
+  --color-link: #6a4bef;
+  --color-ring: #cfc4ff;
+  --color-bar: #c9bcff;
+  --color-danger: #b42359;
+  --color-pink: #e0457e;
+  --color-pink-soft: #ffe8f0;
+  --color-pink-ink: #a62a5c;
+  --color-mint-soft: #e2f7ef;
+  --color-mint-ink: #0e6b4f;
+  --color-sun-soft: #fff4dc;
+  --color-sun-ink: #8a5a00;
+  --color-sky-soft: #e8f1ff;
+  --color-sky-ink: #1f4fa8;
+}
+
+@layer base { :is(.app-card, .glow-card, .bright):not(.land *), .sheet { color: var(--color-ink); } } /* in base, so text-muted and friends still win */
+html { scroll-behavior: smooth; color-scheme: dark; }
+body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); }
+.font-display { letter-spacing: -0.025em; } /* headings sit a little tighter, like Webflow's */
+
+/* Hover effects use translate/scale/rotate, not transform: the entrance animation (.rise) owns transform. */
+
+/* cards in lists: a small lift */
+.lift { transition: translate .4s cubic-bezier(.2,.8,.2,1), scale .4s cubic-bezier(.2,.8,.2,1), box-shadow .4s; }
+.lift:hover { translate: 0 -2px; box-shadow: 0 0 0 1px rgba(150,120,255,.45), 0 8px 24px rgba(0,0,0,.35); }
+
+/* job and application cards stay still: only the edge and shadow change */
+.app-card { transition: box-shadow .2s; }
+.app-card:is(:hover, :focus-within) { box-shadow: 0 0 0 1px rgba(124,92,255,.9), 0 8px 30px rgba(124,92,255,.35); }
+
+/* bigger panels with forms or reading text: glow only, they stay still while you type */
+.glow-card { transition: box-shadow .45s; }
+.glow-card:hover, .glow-card:focus-within { box-shadow: 0 0 0 1px rgba(150,120,255,.35), 0 8px 24px rgba(0,0,0,.35); }
+
+/* every card has a thin edge */
+:is(.glow-card, .app-card, .lift):not(:hover, :focus-within) { box-shadow: 0 0 0 1px var(--color-line); }
+
+/* buttons: calm inside the app, bouncy and shiny on the home and login pages (.land) */
+.press { position: relative; transition: filter .15s, background-color .15s, transform .15s; }
+.press:hover { filter: brightness(1.06); }
+.press:active { transform: scale(.98); }
+.land .press { transition: transform .22s cubic-bezier(.3,1.6,.5,1), filter .2s, box-shadow .3s, background-position .7s; }
+.land .press:hover { transform: scale(1.05); }
+.land .press:active { transform: scale(.92); }
+.land .press:is(.bg-violet, .land-gradient) { background-size: 260% 100%, 100% 100%; background-position: 130% 0, 0 0; background-repeat: no-repeat; }
+.land .press.bg-violet { background-image: linear-gradient(110deg, transparent 40%, rgba(255,255,255,.38) 50%, transparent 60%); }
+.land .press:is(.bg-violet, .land-gradient):hover { background-position: -30% 0, 0 0; }
+.land .press.bg-violet:hover { box-shadow: 0 8px 34px rgba(124,92,255,.6); }
+
+/* the two main buttons inside the app (Upload your resume, Apply) glow when touched, with light sweeping across */
+.glow-button {
+  background-image: linear-gradient(110deg, transparent 40%, rgba(255,255,255,.38) 50%, transparent 60%);
+  background-size: 260% 100%; background-position: 130% 0; background-repeat: no-repeat;
+  transition: transform .22s, filter .2s, box-shadow .3s, background-position .7s;
+}
+.glow-button:is(:hover, :focus-visible, :active) { background-position: -30% 0; box-shadow: 0 8px 34px rgba(124,92,255,.6); }
+.glow-button:hover { transform: scale(1.03); }
+.glow-button:active { transform: scale(.98); }
+
+.land a:hover > .float { animation: feat-flip .9s cubic-bezier(.3,1.3,.5,1) both; } /* the logo */
+
+.rise { animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+
+.pop { animation: pop .5s cubic-bezier(.3,1.8,.5,1); }
+@keyframes pop { from { transform: scale(.5); } to { transform: scale(1); } }
+
+.land .float { animation: float 4s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-8px) rotate(8deg); } }
+
+/* apply celebration: ripple + sparks */
+.ripple { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px;
+  border-radius: 50%; background: rgba(60,201,160,.45); animation: ripple .75s ease-out forwards; pointer-events: none; }
+@keyframes ripple { to { transform: scale(10); opacity: 0; } }
+.spark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.spark i { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%;
+  animation: spark .85s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes spark { from { transform: translateY(0) scale(1.2); opacity: 1; } to { transform: translateY(-52px) scale(.2); opacity: 0; } }
+
+/* paper falling after an application is sent (components/Confetti.tsx) */
+.confetti { position: absolute; top: -16px; width: 9px; height: 15px; border-radius: 2px; opacity: 0; animation: confetti 2.2s cubic-bezier(.2,.5,.6,1) forwards; }
+@keyframes confetti {
+  from { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+  80% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--drift), 100vh) rotate(var(--turn)); }
+}
+.heart[aria-pressed="true"] svg { animation: pop .45s cubic-bezier(.3,1.8,.5,1); }
+
+.toast { animation: toast .5s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes toast { from { opacity: 0; transform: translate(-50%, 24px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+.sheet { animation: sheet .35s cubic-bezier(.2,.8,.2,1); }
+.sheet::backdrop { background: rgba(10,7,20,.6); }
+@keyframes sheet { from { transform: translateY(60px); opacity: 0; } }
+html:has(.sheet[open]) { overflow: hidden; } /* the page behind stays still */
+
+/* Ava, the mock interviewer */
+.ava-blink { transform-origin: 120px 86px; animation: ava-blink 4.5s infinite; }
+@keyframes ava-blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+.ava-nod { transform-origin: 120px 150px; animation: ava-nod 3.2s ease-in-out infinite; }
+@keyframes ava-nod { 0%, 70%, 100% { transform: none; } 80% { transform: rotate(1.5deg) translateY(1.5px); } 90% { transform: rotate(-.5deg); } }
+.ava-dot { animation: ava-dot 1s ease-in-out infinite; }
+@keyframes ava-dot { 50% { opacity: .3; transform: scale(.7); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- home and login pages ---------- */
+:root {
+  --l-bg: #09080e;
+  --l-panel: #13111b;
+  --l-panel-2: #1b1826;
+  --l-line: rgba(255, 255, 255, .09);
+  --l-text: #ffffff;
+  --l-muted: #a9a3bd;
+  --l-glow: rgba(124, 92, 255, .38);
+  --l-accent: #b9a8ff;
+}
+.land-hl { background-image: linear-gradient(90deg, #a995ff, #d9a5ff 33%, #ff9cc3 66%, #a995ff); background-size: 300% 100%; animation: shimmer 9s linear infinite; }
+@keyframes shimmer { from { background-position: 0 0; } to { background-position: -300% 0; } }
+.land-gradient { background-image: linear-gradient(110deg, transparent 40%, rgba(255,255,255,.85) 50%, transparent 60%), linear-gradient(90deg, #cfe6ff, #e9dcff 50%, #ffd9ea); color: #15121f; }
+.land-glow { background: radial-gradient(closest-side, var(--l-glow), transparent); filter: blur(10px); }
+.land-grid {
+  background-image: linear-gradient(var(--l-line) 1px, transparent 1px), linear-gradient(90deg, var(--l-line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+}
+.float-soft { animation: float-soft 5s ease-in-out infinite; }
+@keyframes float-soft { 50% { transform: translateY(-4px); } }
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s ease, transform .8s cubic-bezier(.2,.8,.2,1); }
+.reveal.is-in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; } }
+
+/* the moving job list in the home page preview */
+.feed-track { animation: feed linear infinite; }
+@keyframes feed { to { transform: translateY(-50%); } }
+.feed:hover .feed-track, .feed:focus-within .feed-track, .feed:active .feed-track { animation-play-state: paused; }
+.job-card { position: relative; transition: transform .45s cubic-bezier(.2,.8,.2,1), box-shadow .45s, border-color .45s; }
+.job-card:hover, .job-card:focus-visible, .job-card:active {
+  z-index: 1; transform: scale(1.035); border-color: rgba(124, 92, 255, .65); box-shadow: 0 16px 44px rgba(106, 75, 239, .35);
+}
+
+/* ---------- dance, flip and glow ----------
+   .dance is a still box that catches the mouse or finger; the card inside it moves. */
+.feat-card, .spin-card, .glow-only { transition: border-color .4s, box-shadow .4s; }
+.feat-card > :not(.feat-glow), .spin-card > :not(.feat-glow) { position: relative; }
+.feat-glow {
+  opacity: 0; transition: opacity .4s;
+  background: radial-gradient(280px circle at var(--gx, 50%) var(--gy, 0%), rgba(124,92,255,.32), transparent 70%);
+}
+.dance:is(:hover, :active, :has(:focus-visible)) {
+  .feat-glow { opacity: 1; }
+  .feat-card, .spin-card, .glow-only {
+    border-color: rgba(150,120,255,.75);
+    box-shadow: 0 0 0 1px rgba(150,120,255,.35), 0 18px 60px rgba(106,75,239,.45), 0 0 90px rgba(255,140,190,.14);
+  }
+  .feat-card { animation: feat-dance .8s cubic-bezier(.3,1.4,.5,1) both; }
+  .spin-card { animation: card-spin 1.2s cubic-bezier(.45,.05,.25,1.08) both; }
+  .feat-icon { animation: feat-flip .9s cubic-bezier(.3,1.3,.5,1) both; box-shadow: 0 0 28px rgba(160,130,255,.8); }
+  .feat-num { text-shadow: 0 0 26px rgba(160,130,255,.9); }
+}
+@keyframes feat-dance {
+  0% { transform: perspective(900px) translateY(0) rotateY(0deg) rotateZ(0deg) scale(1); }
+  25% { transform: perspective(900px) translateY(-8px) rotateY(-10deg) rotateZ(-1.5deg) scale(1); }
+  50% { transform: perspective(900px) translateY(-10px) rotateY(8deg) rotateZ(1.2deg) scale(1.01); }
+  75% { transform: perspective(900px) translateY(-7px) rotateY(-4deg) rotateZ(-.5deg) scale(1.02); }
+  100% { transform: perspective(900px) translateY(-6px) rotateY(0deg) rotateZ(0deg) scale(1.02); }
+}
+@keyframes feat-flip {
+  from { transform: perspective(400px) rotateY(0deg) scale(1); }
+  50% { transform: perspective(400px) rotateY(180deg) scale(1.2); }
+  to { transform: perspective(400px) rotateY(360deg) scale(1.1); }
+}
+@keyframes card-spin {
+  from { transform: perspective(1200px) translateY(0) rotateX(0deg) scale(1); }
+  to { transform: perspective(1200px) translateY(-6px) rotateX(360deg) scale(1.02); }
+}
+
+/* the three steps light up one after another: 1, 2, 3 */
+.step-pulse { animation: step-pulse 4.8s ease-in-out infinite; }
+@keyframes step-pulse { 0%, 30%, 100% { border-color: var(--l-line); } 12% { border-color: rgba(150,120,255,.8); box-shadow: 0 0 40px rgba(106,75,239,.3); } }
+
+/* the preview window leans towards the mouse */
+.tilt { transform: perspective(1400px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+
+/* colored lights, floating labels, breathing button, reading-progress line */
+.aurora i { position: absolute; width: 620px; height: 620px; border-radius: 50%; opacity: .5; animation: aurora 18s ease-in-out infinite alternate; }
+.aurora i:nth-child(1) { left: -12%; top: -240px; background: radial-gradient(closest-side, rgba(106,75,239,.5), transparent); }
+.aurora i:nth-child(2) { right: -14%; top: -160px; background: radial-gradient(closest-side, rgba(224,69,126,.34), transparent); animation-duration: 23s; animation-delay: -8s; }
+.aurora i:nth-child(3) { left: 30%; top: 120px; background: radial-gradient(closest-side, rgba(70,150,255,.26), transparent); animation-duration: 27s; animation-delay: -14s; }
+@keyframes aurora { to { transform: translate(140px, 90px) scale(1.25); } }
+.badge-float { animation: badge-float 5.5s ease-in-out infinite; box-shadow: 0 8px 30px rgba(106,75,239,.28); }
+@keyframes badge-float { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-14px) rotate(4deg); } }
+.cta-breathe { animation: cta-breathe 3s ease-in-out infinite; }
+@keyframes cta-breathe { 50% { box-shadow: 0 10px 60px rgba(124,92,255,.8); } }
+.scroll-line { display: none; }
+@supports (animation-timeline: scroll()) {
+  .scroll-line {
+    display: block; position: fixed; inset: 0 0 auto; height: 3px; z-index: 40; transform-origin: 0 0;
+    background: linear-gradient(90deg, #7c5cff, #d9a5ff, #ff9cc3); animation: scroll-line linear both; animation-timeline: scroll();
+  }
+}
+@keyframes scroll-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* the background glows where it is touched: a soft light, brighter grid lines near it, and a ring on tap */
+.touch-glow, .touch-grid { opacity: 0; transition: opacity .6s; }
+.is-lit > .touch-glow, .is-lit > .touch-grid { opacity: 1; }
+.touch-glow { background: radial-gradient(340px circle at var(--gx, 50%) var(--gy, 30%), rgba(140,105,255,.42), rgba(255,130,190,.14) 45%, transparent 72%); }
+.touch-grid {
+  background-image: linear-gradient(rgba(176,150,255,.75) 1px, transparent 1px), linear-gradient(90deg, rgba(176,150,255,.75) 1px, transparent 1px);
+  background-size: 56px 56px; /* same squares as .land-grid */
+  mask-image: radial-gradient(230px circle at var(--gx, 50%) var(--gy, 30%), #000, transparent);
+}
+.touch-rings i {
+  position: absolute; width: 360px; height: 360px; margin: -180px 0 0 -180px; border-radius: 50%;
+  border: 2px solid rgba(190,165,255,.9); box-shadow: 0 0 50px rgba(140,105,255,.7), inset 0 0 50px rgba(255,130,190,.35);
+  animation: touch-ring 1s cubic-bezier(.1,.7,.3,1) both;
+}
+@keyframes touch-ring { from { transform: scale(0); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+
+.backdrop-page .aurora { opacity: .75; } /* a little calmer behind pages with lots to read */
+
+/* the login card turns into place when the page opens */
+.auth-flip > div { animation: auth-flip .9s cubic-bezier(.2,.9,.3,1.1) both; }
+@keyframes auth-flip { from { opacity: 0; transform: perspective(1200px) rotateY(-70deg) scale(.9); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) { .tilt { transform: none; } .scroll-line, .touch-rings { display: none; } }
+
+/* ---------- the menu (components/MenuPage.tsx) ---------- */
+.menu-button i { width: 18px; height: 2px; border-radius: 2px; background: currentColor; }
+.menu-button i { transition: translate .25s, rotate .25s, opacity .2s; }
+.menu-button[aria-expanded="true"] i:nth-child(1) { translate: 0 6px; rotate: 45deg; } /* the lines turn into an x */
+.menu-button[aria-expanded="true"] i:nth-child(2) { opacity: 0; }
+.menu-button[aria-expanded="true"] i:nth-child(3) { translate: 0 -6px; rotate: -45deg; }
+/* a card under the top bar, lined up with the bar's right edge */
+.menu-page {
+  top: 78px;
+  right: max(24px, calc((100vw - 1240px) / 2 + 24px));
+  max-width: calc(100vw - 48px);
+  max-height: calc(100dvh - 94px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 0 0 1px var(--color-line), 0 24px 70px rgba(0,0,0,.45);
+  transform-origin: top right;
+  animation: menu-in .2s cubic-bezier(.2,.8,.2,1);
+}
+@media (max-width: 559px) { .menu-page { right: 12px; max-width: calc(100vw - 24px); } }
+.menu-page::backdrop { background: rgba(5,4,10,.35); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-10px) scale(.97); } }
+.menu-page { outline: none; }
+.menu-page :focus-visible { outline: 2px solid #7c5cff; outline-offset: 2px; }
+.menu-row { position: relative; transition: background .2s, scale .25s cubic-bezier(.3,1.5,.5,1), box-shadow .25s; animation: menu-row .4s cubic-bezier(.2,.8,.2,1) backwards; }
+@keyframes menu-row { from { opacity: 0; transform: translateY(-8px); } }
+.menu-row[aria-current] { background: linear-gradient(90deg, var(--color-lav), transparent); } /* the page you are on */
+/* touched: the row zooms a little and glows in its icon's color */
+.menu-row:is(:hover, :focus-visible, :active) {
+  z-index: 1;
+  scale: 1.04;
+  background: color-mix(in srgb, var(--glow) 10%, var(--color-card));
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--glow) 55%, transparent), 0 6px 26px color-mix(in srgb, var(--glow) 40%, transparent);
+}
+.menu-icon { transition: scale .25s cubic-bezier(.3,1.6,.5,1), rotate .25s, box-shadow .25s; }
+.menu-row:is(:hover, :focus-visible) .menu-icon { scale: 1.15; rotate: -6deg; box-shadow: 0 0 18px color-mix(in srgb, var(--glow) 60%, transparent); }
+.menu-arrow { opacity: 0; translate: -8px 0; transition: opacity .2s, translate .2s; }
+.menu-row:is(:hover, :focus-visible) .menu-arrow { opacity: .7; translate: 0 0; }
+.menu-ava { background: linear-gradient(120deg, #4b2fd1, #7c5cff 55%, #c65fc0); transition: scale .25s cubic-bezier(.3,1.5,.5,1), box-shadow .25s; }
+.menu-ava:is(:hover, :focus-visible, :active) { scale: 1.02; box-shadow: 0 0 34px rgba(150,95,255,.7); }
+.menu-ava-face { transition: translate .3s cubic-bezier(.3,1.4,.5,1); }
+.menu-ava:hover .menu-ava-face { translate: 0 -4px; }

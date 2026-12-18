@@ -1,0 +1,85 @@
+company,ats,token
+Stripe,greenhouse,stripe
+Databricks,greenhouse,databricks
+Cloudflare,greenhouse,cloudflare
+GitLab,greenhouse,gitlab
+Affirm,greenhouse,affirm
+Airbnb,greenhouse,airbnb
+Akuna Capital,greenhouse,akunacapital
+AQR Capital Management,greenhouse,aqr
+Asana,greenhouse,asana
+Benchling,ashby,benchling
+Block,greenhouse,block
+Brex,greenhouse,brex
+C3 AI,greenhouse,c3iot
+Carta,greenhouse,carta
+Celonis,greenhouse,celonis
+Chime,greenhouse,chime
+Coinbase,greenhouse,coinbase
+Coursera,greenhouse,coursera
+Datadog,greenhouse,datadog
+Discord,greenhouse,discord
+Docker,ashby,docker
+Dropbox,greenhouse,dropbox
+DRW,greenhouse,drweng
+Duolingo,greenhouse,duolingo
+Elastic,greenhouse,elastic
+Epic Games,greenhouse,epicgames
+Faire,greenhouse,faire
+Figma,greenhouse,figma
+Fivetran,greenhouse,fivetran
+Flexport,greenhouse,flexport
+Glean,greenhouse,gleanwork
+Gusto,greenhouse,gusto
+HubSpot,greenhouse,hubspotjobs
+Hudson River Trading,greenhouse,wehrtyou
+IMC,greenhouse,imc
+Instacart,greenhouse,instacart
+Intercom,greenhouse,intercom
+Jane Street,greenhouse,janestreet
+Jump Trading,greenhouse,jumptrading
+Lucid Motors,greenhouse,lucidmotors
+Lyft,greenhouse,lyft
+MongoDB,greenhouse,mongodb
+Nextdoor,greenhouse,nextdoor
+Notion,ashby,notion
+Nuro,greenhouse,nuro
+Okta,greenhouse,okta
+OpenAI,ashby,openai
+Optiver,greenhouse,optiverus
+Oscar Health,greenhouse,oscar
+Outreach,lever,outreach
+PagerDuty,greenhouse,pagerduty
+Palantir,lever,palantir
+Pinterest,greenhouse,pinterest
+Plaid,ashby,plaid
+Point72,greenhouse,point72
+Pure Storage,greenhouse,purestorage
+Qualtrics,greenhouse,qualtrics
+Quora,ashby,quora
+Ramp,ashby,ramp
+Reddit,greenhouse,reddit
+Riot Games,greenhouse,riotgames
+Robinhood,greenhouse,robinhood
+Roblox,greenhouse,roblox
+Rubrik,greenhouse,rubrik
+Samsara,greenhouse,samsara
+Scale AI,greenhouse,scaleai
+Sentry,ashby,sentry
+Snowflake,ashby,snowflake
+SoFi,greenhouse,sofi
+Squarespace,greenhouse,squarespace
+StubHub,greenhouse,stubhubinc
+Sumo Logic,greenhouse,sumologic
+Toast,greenhouse,toast
+Tower Research Capital,greenhouse,towerresearchcapital
+Twilio,greenhouse,twilio
+Twitch,greenhouse,twitch
+UiPath,ashby,uipath
+Vanta,ashby,vanta
+Veeva Systems,lever,veeva
+Verkada,greenhouse,verkada
+Waymo,greenhouse,waymo
+ZocDoc,greenhouse,zocdoc
+Zoox,lever,zoox
+Zscaler,greenhouse,zscaler

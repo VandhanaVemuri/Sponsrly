@@ -1,0 +1,24 @@
+# secrets
+.env
+.env.local
+backend/.env
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# local data (generated)
+backend/data/jobs.json
+backend/data/sponsors.json
+backend/data/h1b_employer_years.json
+backend/data/uscis/
+backend/data/perm/
+
+# node
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+.DS_Store

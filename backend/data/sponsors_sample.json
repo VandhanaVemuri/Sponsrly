@@ -1,0 +1,122 @@
+{
+ "northwind ai": {
+  "employer_key": "northwind ai",
+  "display_name": "Northwind AI",
+  "latest_fiscal_year": 2025,
+  "latest_approvals": 142,
+  "approval_rate": 0.967,
+  "total_approvals": 410,
+  "by_year": [
+   {
+    "fy": 2022,
+    "approvals": 68,
+    "denials": 3
+   },
+   {
+    "fy": 2023,
+    "approvals": 90,
+    "denials": 4
+   },
+   {
+    "fy": 2024,
+    "approvals": 110,
+    "denials": 3
+   },
+   {
+    "fy": 2025,
+    "approvals": 142,
+    "denials": 4
+   }
+  ]
+ },
+ "sample": {
+  "employer_key": "sample",
+  "display_name": "Sample Labs",
+  "latest_fiscal_year": 2025,
+  "latest_approvals": 58,
+  "approval_rate": 0.955,
+  "total_approvals": 168,
+  "by_year": [
+   {
+    "fy": 2022,
+    "approvals": 25,
+    "denials": 1
+   },
+   {
+    "fy": 2023,
+    "approvals": 34,
+    "denials": 2
+   },
+   {
+    "fy": 2024,
+    "approvals": 51,
+    "denials": 2
+   },
+   {
+    "fy": 2025,
+    "approvals": 58,
+    "denials": 3
+   }
+  ]
+ },
+ "example": {
+  "employer_key": "example",
+  "display_name": "Example Systems",
+  "latest_fiscal_year": 2025,
+  "latest_approvals": 310,
+  "approval_rate": 0.981,
+  "total_approvals": 1110,
+  "by_year": [
+   {
+    "fy": 2022,
+    "approvals": 240,
+    "denials": 5
+   },
+   {
+    "fy": 2023,
+    "approvals": 270,
+    "denials": 6
+   },
+   {
+    "fy": 2024,
+    "approvals": 290,
+    "denials": 5
+   },
+   {
+    "fy": 2025,
+    "approvals": 310,
+    "denials": 6
+   }
+  ]
+ },
+ "demo": {
+  "employer_key": "demo",
+  "display_name": "Demo Corp",
+  "latest_fiscal_year": 2025,
+  "latest_approvals": 12,
+  "approval_rate": 0.907,
+  "total_approvals": 39,
+  "by_year": [
+   {
+    "fy": 2022,
+    "approvals": 8,
+    "denials": 1
+   },
+   {
+    "fy": 2023,
+    "approvals": 10,
+    "denials": 1
+   },
+   {
+    "fy": 2024,
+    "approvals": 9,
+    "denials": 1
+   },
+   {
+    "fy": 2025,
+    "approvals": 12,
+    "denials": 1
+   }
+  ]
+ }
+}
