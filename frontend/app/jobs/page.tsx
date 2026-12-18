@@ -64,6 +64,8 @@ const POSTED: { days: number | null; label: string }[] = [
   { days: 30, label: "Past month" },
 ];
 
+const SLOW_MS = 4_000;
+
 function searchBody(q: string, f: Filters, appliedIds: string[], resumeText: string | null) {
   return {
     q,
@@ -91,6 +93,7 @@ export default function JobsPage() {
   const [moreError, setMoreError] = useState(false);
   const searchId = useRef(0); // goes up with every new search, so a late "load more" can be ignored
   const [loading, setLoading] = useState(true);
+  const [slow, setSlow] = useState(false); // loading for a while: the free server is probably waking up
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Job | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -132,9 +135,10 @@ export default function JobsPage() {
   // handlers that change them, so this effect only updates state after the fetch.
   useEffect(() => {
     let cancelled = false;
+    const control = new AbortController();
     searchId.current += 1;
     const resumeText = getResumeText();
-    searchJobs(searchBody(query, filters, appliedIds, resumeText))
+    searchJobs(searchBody(query, filters, appliedIds, resumeText), control.signal)
       .then(({ jobs: list, total, also_searched = [] }) => {
         if (cancelled) return;
         setTotal(total);
@@ -150,8 +154,24 @@ export default function JobsPage() {
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
+      control.abort();
     };
   }, [query, filters, appliedIds]);
+
+  useEffect(() => {
+    if (!loading) return;
+    const t = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(t);
+      setSlow(false);
+    };
+  }, [loading]);
+
+  function tryAgain() {
+    setLoading(true);
+    setError(null);
+    setAppliedIds(currentAppliedIds()); // a new list, so the search runs again
+  }
 
   async function loadMore() {
     const id = searchId.current;
@@ -433,9 +453,23 @@ export default function JobsPage() {
               </button>
             )}
             </div>
-            {error && (
-              <div className="rounded-3xl bg-pink-soft p-5 text-sm font-bold text-pink-ink">
-                {error}. Is the backend running at the API URL in your .env.local?
+            <div role="status" className="empty:-mt-3">
+              {loading && slow && (
+                <div className="glow-card flex items-start gap-4 rounded-3xl bg-card p-6 text-sm text-muted">
+                  <span aria-hidden="true" className="mt-0.5 size-6 shrink-0 animate-spin rounded-full border-[3px] border-lav border-t-violet" />
+                  <div>
+                    <p className="text-base font-extrabold text-ink">Waking up the job server…</p>
+                    <p className="mt-1">It sleeps when nobody is searching. This can take a minute or two, and your jobs will appear here by themselves.</p>
+                  </div>
+                </div>
+              )}
+            </div>
+            {error && !loading && (
+              <div className="glow-card flex flex-col items-start gap-3 rounded-3xl bg-card p-6 text-sm text-muted">
+                <p><strong className="text-ink">We couldn&apos;t load the jobs.</strong> Please check your internet connection, or try again in a minute.</p>
+                <button onClick={tryAgain} className="press min-h-11 rounded-full bg-lav px-5 font-extrabold text-violet-dark">
+                  Try again
+                </button>
               </div>
             )}
             {!loading && !error && jobs.length === 0 && (

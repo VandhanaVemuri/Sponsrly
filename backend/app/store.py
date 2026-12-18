@@ -15,6 +15,7 @@ import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Protocol
 
@@ -26,6 +27,9 @@ from app.sources.uscis import use_last_full_year
 
 
 class Store(Protocol):
+    def find_jobs(self, q: str = "", sponsor_only: bool = True, hide_blocked: bool = True,
+                  level: str | list[str] | None = None, remote: bool | None = None,
+                  ) -> tuple[list[dict], dict[str, int]]: ...  # shared jobs (don't change them), ranks by id
     def search_jobs(self, q: str = "", sponsor_only: bool = True, hide_blocked: bool = True,
                     level: str | list[str] | None = None, remote: bool | None = None) -> list[dict]: ...
     def get_job(self, job_id: str) -> dict | None: ...
@@ -51,8 +55,13 @@ def _matches(job: dict, sponsor_only: bool, hide_blocked: bool, level: str | lis
 
 def _posted(job: dict) -> datetime:
     """When the job was posted. Boards use different time zones, so compare real times, not text."""
+    return _time(job.get("posted_at") or "")
+
+
+@lru_cache(maxsize=20_000)
+def _time(text: str) -> datetime:
     try:
-        t = datetime.fromisoformat(job.get("posted_at") or "")
+        t = datetime.fromisoformat(text)
     except ValueError:
         return datetime.min.replace(tzinfo=timezone.utc)
     return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
@@ -64,16 +73,24 @@ def posted_within(jobs: list[dict], days: int) -> list[dict]:
     return [j for j in jobs if _posted(j) >= since]
 
 
-def _search(jobs: Iterable[dict], q: str, sponsor_only: bool, hide_blocked: bool,
-            level: str | list[str] | None, remote: bool | None) -> list[dict]:
-    """Every matching job: closest to the search first, then newest. Returns copies: the originals are cached."""
+def _find(jobs: Iterable[dict], q: str, sponsor_only: bool, hide_blocked: bool,
+          level: str | list[str] | None, remote: bool | None) -> tuple[list[dict], dict[str, int]]:
+    """Every matching job, closest to the search first, then newest, and the search rank of each (none without a search).
+
+    These are the cached jobs themselves. Copying thousands for every search used up a small server's memory.
+    """
     jobs = [j for j in jobs if j.get("active", True) and j.get("is_us", True)]
     ranks = search(jobs, q) if q else None
-    found = [dict(j) if ranks is None else {**j, "search_rank": ranks[j["id"]]} for j in jobs
+    found = [j for j in jobs
              if (ranks is None or j["id"] in ranks) and _matches(j, sponsor_only, hide_blocked, level, remote)]
     found.sort(key=_posted, reverse=True)
-    found.sort(key=lambda j: j.get("search_rank", 0))
-    return found
+    if ranks:
+        found.sort(key=lambda j: ranks[j["id"]])
+    return found, ranks or {}
+
+
+def _copies(found: list[dict], ranks: dict[str, int]) -> list[dict]:
+    return [{**j, "search_rank": ranks[j["id"]]} if ranks else dict(j) for j in found]
 
 
 # Python keeps a text in 1 byte per letter only if every letter is a plain Latin one. A single curly quote
@@ -112,7 +129,10 @@ class LocalStore:
         return {j["id"]: j for j in self._load(self.jobs_path, "jobs_sample.json", [])}
 
     def search_jobs(self, q="", sponsor_only=True, hide_blocked=True, level=None, remote=None):
-        return _search(self._jobs().values(), q, sponsor_only, hide_blocked, level, remote)
+        return _copies(*self.find_jobs(q, sponsor_only, hide_blocked, level, remote))
+
+    def find_jobs(self, q="", sponsor_only=True, hide_blocked=True, level=None, remote=None):
+        return _find(self._jobs().values(), q, sponsor_only, hide_blocked, level, remote)
 
     def get_job(self, job_id):
         job = self._jobs().get(job_id)
@@ -239,7 +259,10 @@ class SupabaseStore:
             self._next_check = time.monotonic() + self.REFRESH_EVERY
 
     def search_jobs(self, q="", sponsor_only=True, hide_blocked=True, level=None, remote=None):
-        return _search(self._active_jobs(), q, sponsor_only, hide_blocked, level, remote)
+        return _copies(*self.find_jobs(q, sponsor_only, hide_blocked, level, remote))
+
+    def find_jobs(self, q="", sponsor_only=True, hide_blocked=True, level=None, remote=None):
+        return _find(self._active_jobs(), q, sponsor_only, hide_blocked, level, remote)
 
     def get_job(self, job_id):
         r = self.client.get(f"{self.base}/jobs", params={"id": f"eq.{job_id}", "select": "*"})

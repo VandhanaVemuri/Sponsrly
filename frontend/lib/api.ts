@@ -51,6 +51,32 @@ export type Analysis = {
   resume_text: string;
 };
 
+const TRIES = 4;
+const TRY_MS = 75_000; // waking up and loading all jobs takes a minute or two
+const PAUSE_MS = 3_000;
+
+/** fetch for reading jobs. The free server sleeps when nobody uses it and can drop requests while it
+ *  wakes up, so this tries again instead of failing or waiting forever. Stops when `signal` aborts. */
+async function patientFetch(url: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    const control = new AbortController();
+    const stop = () => control.abort();
+    const timer = setTimeout(stop, TRY_MS);
+    signal?.addEventListener("abort", stop);
+    try {
+      const r = await fetch(url, { ...init, signal: control.signal });
+      if (![502, 503, 504].includes(r.status) || attempt === TRIES) return r;
+    } catch {
+      if (signal?.aborted || attempt === TRIES) throw new Error("We couldn't reach the job server");
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+    }
+    await new Promise((done) => setTimeout(done, PAUSE_MS));
+    if (signal?.aborted) throw new Error("Stopped");
+  }
+}
+
 async function handle<T>(r: Response): Promise<T> {
   if (!r.ok) {
     let msg = `Request failed (${r.status})`;
@@ -77,17 +103,17 @@ export async function searchJobs(body: {
   offset?: number;
   exclude_ids?: string[];
   posted_within_days?: number | null;
-}): Promise<JobPage> {
-  const r = await fetch(`${API_URL}/jobs/search`, {
+}, signal?: AbortSignal): Promise<JobPage> {
+  const r = await patientFetch(`${API_URL}/jobs/search`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
+  }, signal);
   return handle<JobPage>(r);
 }
 
 export async function getJob(id: string): Promise<Job> {
-  return handle<Job>(await fetch(`${API_URL}/jobs/${encodeURIComponent(id)}`));
+  return handle<Job>(await patientFetch(`${API_URL}/jobs/${encodeURIComponent(id)}`));
 }
 
 export async function analyze(file: File, jobDescription: string): Promise<Analysis> {

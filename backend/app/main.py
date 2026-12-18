@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -10,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.core.ats import run_ats
-from app.core.matcher import fit_label, job_profile, match, match_profiles, resume_profile, senior_penalty
+from app.core.matcher import ResumeProfile, fit_label, job_profile, match, match_profiles, resume_profile, senior_penalty
 from app.core.parsers import ParsedResume, UnsupportedFile, parse_resume, split_sections
 from app.core.search import also_searched
 from app.core.sponsorship import check_sponsorship
@@ -22,14 +23,20 @@ from app.store import get_store, posted_within
 settings = get_settings()
 
 
+# One search at a time. Each needs the whole processor anyway, and many at once ran a small server out of memory.
+_searching = threading.Lock()
+
+
 def _warm_up() -> None:
     """Read every job description once at startup, so the first student doesn't wait for it."""
     try:
-        jobs = get_store().search_jobs(sponsor_only=False, hide_blocked=False)
-        _attach_sponsors(jobs)
-        for j in jobs:
-            job_profile(j.get("description") or "")
-            visa_info(j.get("description") or "")
+        jobs, _ = get_store().find_jobs(sponsor_only=False, hide_blocked=False)
+        get_store().sponsors(sorted({j["company_key"] for j in jobs if j.get("company_key")}))
+        for prepare in (visa_info, job_profile):  # job_profile is slow and only needed with a resume, so it's last
+            for j in jobs:
+                while _searching.locked():  # students first
+                    time.sleep(0.05)
+                prepare(j.get("description") or "")
     except Exception:  # searches still work, the first one is just slower
         logging.getLogger("uvicorn.error").exception("Could not prepare jobs at startup")
 
@@ -50,8 +57,8 @@ app.add_middleware(
 app.include_router(interview_router)
 
 
-async def _read_resume(file: UploadFile) -> ParsedResume:
-    data = await file.read()
+def _read_resume(file: UploadFile) -> ParsedResume:
+    data = file.file.read()
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"File is larger than {settings.max_upload_mb} MB")
     try:
@@ -73,14 +80,14 @@ def _match_dict(resume: ParsedResume, jd: str) -> dict:
 
 
 @app.get("/health")
-def health():
+async def health():  # async, so it answers even when every worker thread is busy
     return {"ok": True, "store": "supabase" if settings.use_supabase else "local"}
 
 
 @app.post("/analyze")
-async def analyze(resume: UploadFile = File(...), job_description: str = Form(..., min_length=50)):
+def analyze(resume: UploadFile = File(...), job_description: str = Form(..., min_length=50)):
     """Upload a resume + paste a job description -> match score, ATS check, visa check."""
-    parsed = await _read_resume(resume)
+    parsed = _read_resume(resume)
     sp = check_sponsorship(job_description)
     return {
         "match": _match_dict(parsed, job_description),
@@ -92,8 +99,8 @@ async def analyze(resume: UploadFile = File(...), job_description: str = Form(..
 
 
 @app.post("/ats")
-async def ats_only(resume: UploadFile = File(...), job_description: str | None = Form(None)):
-    parsed = await _read_resume(resume)
+def ats_only(resume: UploadFile = File(...), job_description: str | None = Form(None)):
+    parsed = _read_resume(resume)
     return run_ats(parsed, job_description)
 
 
@@ -122,37 +129,54 @@ def _attach_sponsors(jobs: list[dict]) -> list[dict]:
 
 @app.post("/jobs/search")
 def search_jobs(body: JobSearch):
+    with _searching:
+        page, total, understood = _search(body)
+    _attach_sponsors(page)
+    for j in page:
+        j["visa_accepts"] = sorted(visa_info(j.get("description") or "").accepts)
+        j.pop("description", None)  # keep list responses small
+    return {"jobs": page, "count": len(page), "total": total, "also_searched": understood}
+
+
+def _search(body: JobSearch) -> tuple[list[dict], int, list[str]]:
+    """One page of jobs (copies, safe to change), how many there are in all, and the full names behind short forms."""
     store = get_store()
-    jobs = store.search_jobs(
+    jobs, ranks = store.find_jobs(
         q=body.q, sponsor_only=body.sponsor_only and not body.visa, hide_blocked=body.hide_blocked and not body.visa,
         level=body.level, remote=body.remote,
     )
     if body.visa:
         # Look at all jobs, not just the ones found: any post can tell us the company uses E-Verify.
-        everify = everify_companies(store.search_jobs(sponsor_only=False, hide_blocked=False)) if body.visa == "stem_opt" else set()
+        everify = everify_companies(store.find_jobs(sponsor_only=False, hide_blocked=False)[0]) if body.visa == "stem_opt" else set()
         jobs = [j for j in jobs if fits(j, body.visa, everify)]
     if body.posted_within_days:
         jobs = posted_within(jobs, body.posted_within_days)
     if body.exclude_ids:
         hidden = set(body.exclude_ids)
         jobs = [j for j in jobs if j["id"] not in hidden]
+
+    resume, scores = None, {}
     if body.resume_text:
         # Rank every matching job, then cut the page: the best match is often not among the newest.
         resume = resume_profile(body.resume_text, split_sections(body.resume_text))
-        for j in jobs:
-            m = match_profiles(resume, job_profile(j.get("description") or ""))
-            penalty = min(m.score, senior_penalty(j.get("level"), resume.years))
-            score = m.score - penalty
-            j["match"] = {"score": score, "label": fit_label(score), "senior_penalty": penalty,
-                          "missing": [s.skill for s in m.skills if s.required and s.status == "missing"][:4]}
-        jobs.sort(key=lambda j: (j.get("search_rank", 0), -j["match"]["score"]))
-    understood = also_searched(body.q, {j["company"] for j in jobs})
-    total = len(jobs)
-    page = _attach_sponsors(jobs[body.offset: body.offset + body.limit])
+        scores = {j["id"]: _score(resume, j)["score"] for j in jobs}
+        jobs.sort(key=lambda j: (ranks.get(j["id"], 0), -scores[j["id"]]))
+
+    page = [dict(j) for j in jobs[body.offset: body.offset + body.limit]]
     for j in page:
-        j["visa_accepts"] = sorted(visa_info(j.get("description") or "").accepts)
-        j.pop("description", None)  # keep list responses small
-    return {"jobs": page, "count": len(page), "total": total, "also_searched": understood}
+        if ranks:
+            j["search_rank"] = ranks[j["id"]]
+        if resume:
+            j["match"] = _score(resume, j)
+    return page, len(jobs), also_searched(body.q, {j["company"] for j in jobs})
+
+
+def _score(resume: ResumeProfile, job: dict) -> dict:
+    m = match_profiles(resume, job_profile(job.get("description") or ""))
+    penalty = min(m.score, senior_penalty(job.get("level"), resume.years))
+    score = m.score - penalty
+    return {"score": score, "label": fit_label(score), "senior_penalty": penalty,
+            "missing": [s.skill for s in m.skills if s.required and s.status == "missing"][:4]}
 
 
 @app.get("/jobs/{job_id:path}")
