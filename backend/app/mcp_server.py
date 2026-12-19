@@ -30,6 +30,7 @@ from app.store import get_store
 
 MAX_DESCRIPTION = 8_000  # letters of a job post sent to the model
 SCORES_WAIT = 25  # seconds to wait for match scores right after the server starts
+CLAUDE = ("https://claude.ai", "https://claude.com")
 
 mcp = MCPServer(
     "sponsrly",
@@ -205,8 +206,8 @@ def web_app() -> None:
         stateless_http=True,  # nothing to lose when the free server goes to sleep
         json_response=True,
         max_request_body_size=500_000,
-        # The tools are public and read-only, so any host name is fine, but only our own website may call from a browser.
-        transport_security=TransportSecuritySettings(validate_host=False, allowed_origins=get_settings().cors_list),
+        # The tools are public and read-only, so any host name is fine, but from a browser only our own website and Claude may call.
+        transport_security=TransportSecuritySettings(validate_host=False, allowed_origins=[*get_settings().cors_list, *CLAUDE]),
     )
 
 

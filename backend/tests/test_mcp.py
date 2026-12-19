@@ -109,6 +109,7 @@ def test_web_address():
         assert r.status_code == 200, r.text
         assert {t["name"] for t in r.json()["result"]["tools"]} == TOOLS
         assert web.post("/mcp", json=ask, headers={**headers, "Origin": "https://evil.example"}).status_code == 403
+        assert web.post("/mcp", json=ask, headers={**headers, "Origin": "https://claude.ai"}).status_code == 200
         assert web.get("/health").json()["ok"]
 
 
