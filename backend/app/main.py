@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from starlette.routing import Route
 
 from app.config import get_settings
 from app.core.ats import run_ats
@@ -58,16 +59,29 @@ def _read_for_matching() -> None:
             _posts_read.set()
 
 
-def _can_match() -> bool:
+def can_match(wait: float | None = None) -> bool:
+    """Whether every job post has been read, so resumes can be compared with them. Waits a little for it."""
     if not _posts_read.is_set() and not _reading.locked():  # the startup run failed or hasn't come this far
         threading.Thread(target=_read_for_matching, daemon=True).start()
-    return _posts_read.wait(MATCH_WAIT)
+    return _posts_read.wait(MATCH_WAIT if wait is None else wait)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    from app.mcp_server import mcp, web_app  # here, because it uses this module
+
     threading.Thread(target=_warm_up, daemon=True).start()
-    yield
+    web_app()
+    async with mcp.session_manager.run():
+        app.state.mcp = mcp.session_manager
+        yield
+
+
+class McpEndpoint:
+    """The address MCP clients such as Claude connect to. See app/mcp_server.py for the tools."""
+
+    async def __call__(self, scope, receive, send) -> None:
+        await app.state.mcp.handle_request(scope, receive, send)
 
 
 app = FastAPI(title="sponsrly API", version="0.1.0", lifespan=lifespan)
@@ -78,6 +92,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(interview_router)
+app.router.routes.append(Route("/mcp", endpoint=McpEndpoint()))
 
 
 def _read_resume(file: UploadFile) -> ParsedResume:
@@ -141,7 +156,7 @@ class JobSearch(BaseModel):
     exclude_ids: list[str] = Field(default_factory=list, max_length=5000)  # e.g. jobs already applied to
 
 
-def _attach_sponsors(jobs: list[dict]) -> list[dict]:
+def attach_sponsors(jobs: list[dict]) -> list[dict]:
     keys = sorted({j.get("company_key", "") for j in jobs if j.get("company_key")})
     sp = get_store().sponsors(keys)
     for j in jobs:
@@ -152,12 +167,12 @@ def _attach_sponsors(jobs: list[dict]) -> list[dict]:
 
 @app.post("/jobs/search")
 def search_jobs(body: JobSearch):
-    match_pending = bool(body.resume_text) and not _can_match()
+    match_pending = bool(body.resume_text) and not can_match()
     if match_pending:
         body.resume_text = None  # show the jobs now; the page asks again for the scores
     with _searching:
         page, total, understood = _search(body)
-    _attach_sponsors(page)
+    attach_sponsors(page)
     for j in page:
         j["visa_accepts"] = sorted(visa_info(j.get("description") or "").accepts)
         j.pop("description", None)  # keep list responses small
@@ -186,7 +201,7 @@ def _search(body: JobSearch) -> tuple[list[dict], int, list[str]]:
     if body.resume_text:
         # Rank every matching job, then cut the page: the best match is often not among the newest.
         resume = resume_profile(body.resume_text, split_sections(body.resume_text))
-        scores = {j["id"]: _score(resume, j)["score"] for j in jobs}
+        scores = {j["id"]: score_job(resume, j)["score"] for j in jobs}
         jobs.sort(key=lambda j: (ranks.get(j["id"], 0), -scores[j["id"]]))
 
     page = [dict(j) for j in jobs[body.offset: body.offset + body.limit]]
@@ -194,11 +209,11 @@ def _search(body: JobSearch) -> tuple[list[dict], int, list[str]]:
         if ranks:
             j["search_rank"] = ranks[j["id"]]
         if resume:
-            j["match"] = _score(resume, j)
+            j["match"] = score_job(resume, j)
     return page, len(jobs), also_searched(body.q, {j["company"] for j in jobs})
 
 
-def _score(resume: ResumeProfile, job: dict) -> dict:
+def score_job(resume: ResumeProfile, job: dict) -> dict:
     m = match_profiles(resume, job_profile(job.get("description") or ""))
     penalty = min(m.score, senior_penalty(job.get("level"), resume.years))
     score = m.score - penalty
@@ -211,4 +226,4 @@ def get_job(job_id: str):
     job = get_store().get_job(job_id)
     if not job:
         raise HTTPException(404, "Job not found")
-    return _attach_sponsors([job])[0]
+    return attach_sponsors([job])[0]
